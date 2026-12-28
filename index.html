@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="노래방">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.json">
-<link rel="apple-touch-icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon2.png">
 <title>우리집 노래방</title>
 <style>
 :root{--ink:#24435c;--sky:#dff1fb;--sun:#ffd65c;--coral:#ff8370;--green:#5dbd8a;--blue:#4a9fd8}
@@ -29,19 +29,29 @@ main{padding:12px 24px calc(32px + env(safe-area-inset-bottom))}
 .name{padding:12px 16px 16px;font-size:19px;font-weight:700;line-height:1.3}
 .name small{display:block;font-weight:500;font-size:15px;opacity:.75}
 .pick{max-width:760px;margin:0 auto;text-align:center}
-.pick .pic{border-radius:26px}
-.pick h2{font-size:30px;margin:20px 0}
+.pick .pic{border-radius:26px;width:min(100%,calc((100vh - 350px)*16/9));width:min(100%,calc((100dvh - 350px - env(safe-area-inset-top) - env(safe-area-inset-bottom))*16/9));min-width:260px;margin:0 auto}
+.pick h2{font-size:30px;line-height:1.25;margin:16px 0}
 .vers{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
 .ver{border-radius:24px;padding:24px 8px;font-size:23px;font-weight:800;color:#173247}
 .ver span{display:block;font-size:42px;margin-bottom:6px}
 .ver.V{background:var(--sun)}.ver.L{background:#8ed3f5}.ver.K{background:#ffab9c}
 .ver:disabled{background:#d8e2e8;opacity:.6}
+.alls{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:22px}
+.alls .ver{display:flex;align-items:center;justify-content:center;gap:14px;padding:16px 10px;font-size:20px;text-align:left}
+.alls .ver span{margin:0;font-size:34px}
+.alls small{display:block;font-size:14px;font-weight:600;opacity:.8}
+[hidden]{display:none!important}
 .empty{text-align:center;padding:12vh 20px;font-size:20px;line-height:1.6}
 .empty button,.big{background:var(--blue);color:#fff;border-radius:18px;padding:16px 26px;font-weight:700;font-size:19px;margin-top:16px;display:inline-block}
 #player{position:fixed;inset:0;background:#000;display:none;flex-direction:column}
-#player.on{display:flex}
-#player video{flex:1;min-height:0;width:100%;background:#000}
-#bar{display:flex;gap:12px;align-items:center;padding:calc(10px + env(safe-area-inset-top)) 18px 10px;color:#fff}
+#player.on{display:block}
+#player video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#bar,#ctl{position:absolute;left:0;right:0;display:flex;gap:12px;align-items:center;color:#fff;transition:opacity .25s;z-index:2}
+#bar{top:0;padding:calc(14px + env(safe-area-inset-top)) 18px 34px;background:linear-gradient(#000b,#0000)}
+#ctl{bottom:0;padding:34px 24px calc(22px + env(safe-area-inset-bottom));background:linear-gradient(#0000,#000b);font-size:17px;font-variant-numeric:tabular-nums}
+#ctl input{flex:1;height:44px;margin:0;accent-color:#ffd65c}
+#ctl .round{background:var(--sun);color:#173247;min-width:110px}
+#player.hide #bar,#player.hide #ctl{opacity:0;pointer-events:none}
 #bar b{flex:1;font-size:19px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #bar .round{background:#2f4454;color:#fff}
 #bar .on{background:var(--sun);color:#173247}
@@ -63,7 +73,7 @@ progress{width:100%;height:18px}
 <body>
 <header><button class="round" id="back" hidden>← 뒤로</button><h1 id="title">우리집 노래방</h1><button class="round" id="hold" aria-label="부모 설정, 꾹 누르기"><i></i><em>부모</em></button></header>
 <main id="main"></main>
-<div id="player"><div id="bar"><button class="round" id="close">← 노래 고르기</button><b id="now"></b><button class="round" id="loop">이어서 재생</button></div><video id="v" controls playsinline controlslist="nodownload"></video></div>
+<div id="player"><div id="bar"><button class="round" id="close">← 노래 고르기</button><b id="now"></b><button class="round" id="next" hidden>다음 노래 →</button><button class="round" id="loop">이어서 재생</button></div><video id="v" playsinline></video><div id="ctl"><button class="round" id="pp">멈춤</button><span id="t1">0:00</span><input type="range" id="seek" min="0" max="1000" value="0" aria-label="영상 위치"><span id="t2">0:00</span></div></div>
 <div id="sheet"><header><button class="round" id="shut">← 닫기</button><h1>부모 설정</h1></header><main>
 <div class="panel"><h3>영상 담기</h3>이름이 <b>1-01 노래제목 보카.mp4</b>처럼 된 영상을 여러 개 한꺼번에 고를 수 있어요. 담는 동안에는 화면을 켜 두세요.<br><button class="big" id="add">영상 고르기</button><input type="file" id="file" accept="video/mp4,.mp4" multiple hidden><div id="prog"></div></div>
 <div class="panel"><h3>저장 공간</h3><div id="space"></div></div>

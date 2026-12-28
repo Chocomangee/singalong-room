@@ -1,7 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s);
 const VN={V:'보카',L:'가사',K:'따라부르기'},VI={V:'🔤',L:'📖',K:'🎤'},VK={'보카':'V','가사':'L','따라부르기':'K'};
-let db,files=[],pics={},view={p:'home'},cur=null,url=null,busy=false;
+let db,files=[],pics={},view={p:'home'},cur=null,url=null,busy=false,all=false;
 const picUrl={};
 
 const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('songs',1);r.onupgradeneeded=()=>{r.result.createObjectStore('files',{keyPath:'id'});r.result.createObjectStore('pics');r.result.createObjectStore('set');};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
@@ -38,8 +38,11 @@ function draw(){
     m.append(g);
   }else if(view.p==='album'){
     $('#title').textContent=`싱어롱 ${view.a}`;
+    const ss=songsOf(view.a),r=document.createElement('div');r.className='alls';
+    for(const k of'VLK'){const n=ss.filter(s=>s.v[k]).length,b=document.createElement('button');b.className='ver '+k;b.disabled=!n;const i=document.createElement('span');i.textContent=VI[k];const t=document.createElement('div');t.textContent=VN[k]+' 전부';const c=document.createElement('small');c.textContent=n?`${n}곡 이어 보기`:'아직 없어요';t.append(c);b.append(i,t);b.onclick=()=>{all=true;play(ss.find(s=>s.v[k]).v[k]);};r.append(b);}
+    m.append(r);
     const g=document.createElement('div');g.className='grid';
-    for(const s of songsOf(view.a))g.append(card(s.song,s.title,'',()=>show({p:'song',a:view.a,s:s.song})));
+    for(const s of ss)g.append(card(s.song,s.title,'',()=>show({p:'song',a:view.a,s:s.song})));
     m.append(g);
   }else{
     const s=songsOf(view.a).find(x=>x.song===view.s);if(!s)return show({p:'home'});
@@ -47,17 +50,17 @@ function draw(){
     const d=document.createElement('div');d.className='pick';d.append(pic(s.song));
     const h=document.createElement('h2');h.textContent=s.title;d.append(h);
     const r=document.createElement('div');r.className='vers';
-    for(const k of'VLK'){const b=document.createElement('button');b.className='ver '+k;b.disabled=!s.v[k];const i=document.createElement('span');i.textContent=VI[k];b.append(i,VN[k]);b.onclick=()=>play(s.v[k]);r.append(b);}
+    for(const k of'VLK'){const b=document.createElement('button');b.className='ver '+k;b.disabled=!s.v[k];const i=document.createElement('span');i.textContent=VI[k];b.append(i,VN[k]);b.onclick=()=>{all=false;play(s.v[k]);};r.append(b);}
     d.append(r);m.append(d);
   }
 }
 $('#back').onclick=()=>show(view.p==='song'?{p:'album',a:view.a}:{p:'home'});
 
 const v=$('#v');let cont=localStorage.cont==='1';
-const mark=()=>{$('#loop').classList.toggle('on',cont);$('#loop').setAttribute('aria-pressed',cont);$('#loop').textContent=cont?'이어서 재생 켜짐':'이어서 재생 꺼짐';};
+const mark=()=>{$('#loop').classList.toggle('on',cont);$('#loop').setAttribute('aria-pressed',cont);$('#loop').textContent=all?(cont?'끝나면 처음부터':'끝까지 한 번'):(cont?'이어서 재생 켜짐':'이어서 재생 꺼짐');$('#next').hidden=!all&&!cont;};
 $('#loop').onclick=()=>{cont=!cont;localStorage.cont=cont?'1':'0';mark();};mark();
 async function play(f){
-  $('#player').classList.add('on');$('#now').textContent=`${f.title} · ${VN[f.ver]}`;cur=f;
+  $('#player').classList.add('on');mark();wake();const l=songsOf(f.album).filter(s=>s.v[f.ver]),n=l.findIndex(s=>s.song===f.song)+1;$('#now').textContent=`${f.title} · ${VN[f.ver]}${all?` · ${n}/${l.length}`:''}`;$('#next').hidden=!all&&!cont;cur=f;
   try{
     const file=await(await(await root()).getFileHandle(f.path)).getFile();
     if(cur!==f)return;
@@ -67,7 +70,22 @@ async function play(f){
 }
 function stop(){cur=null;v.pause();v.removeAttribute('src');v.load();if(url){URL.revokeObjectURL(url);url=null;}$('#player').classList.remove('on');}
 $('#close').onclick=stop;
-v.onended=()=>{if(!cur)return;if(!cont)return stop();const l=songsOf(cur.album).filter(s=>s.v[cur.ver]),i=l.findIndex(s=>s.song===cur.song);play(l[(i+1)%l.length].v[cur.ver]);};
+const pl=$('#player'),seek=$('#seek'),fmt=s=>isFinite(s)?`${Math.floor(s/60)}:${String(Math.floor(s%60)).padStart(2,'0')}`:'0:00';let hid,drag=false;
+function wake(){pl.classList.remove('hide');clearTimeout(hid);hid=setTimeout(()=>{if(!v.paused&&!drag)pl.classList.add('hide');},3000);}
+v.onclick=()=>{if(pl.classList.contains('hide')||v.paused)wake();else{clearTimeout(hid);pl.classList.add('hide');}};
+for(const x of['#bar','#ctl'])$(x).addEventListener('pointerdown',wake);
+$('#pp').onclick=()=>{v.paused?v.play().catch(()=>{}):v.pause();wake();};
+v.onplay=()=>{$('#pp').textContent='멈춤';wake();};v.onpause=()=>{$('#pp').textContent='재생';wake();};
+v.ontimeupdate=()=>{$('#t1').textContent=fmt(v.currentTime);$('#t2').textContent=fmt(v.duration);if(!drag&&v.duration)seek.value=v.currentTime/v.duration*1000;};
+seek.oninput=()=>{drag=true;if(v.duration)$('#t1').textContent=fmt(seek.value/1000*v.duration);};
+seek.onchange=()=>{if(v.duration)v.currentTime=seek.value/1000*v.duration;drag=false;wake();};
+function step(auto){
+  if(!cur)return;const l=songsOf(cur.album).filter(s=>s.v[cur.ver]),i=l.findIndex(s=>s.song===cur.song);
+  if(auto&&!all&&!cont)return stop();
+  if(i+1>=l.length&&!cont)return stop();
+  play(l[(i+1)%l.length].v[cur.ver]);
+}
+v.onended=()=>step(true);$('#next').onclick=()=>step(false);
 
 let ht;const hold=$('#hold');
 hold.onpointerdown=()=>{hold.classList.add('go');ht=setTimeout(()=>{hold.classList.remove('go');sheet();},1500);};
