@@ -1,0 +1,127 @@
+'use strict';
+const $=s=>document.querySelector(s);
+const VN={V:'보카',L:'가사',K:'따라부르기'},VI={V:'🔤',L:'📖',K:'🎤'},VK={'보카':'V','가사':'L','따라부르기':'K'};
+let db,files=[],pics={},view={p:'home'},cur=null,url=null,busy=false;
+const picUrl={};
+
+const open=()=>new Promise((ok,no)=>{const r=indexedDB.open('songs',1);r.onupgradeneeded=()=>{r.result.createObjectStore('files',{keyPath:'id'});r.result.createObjectStore('pics');r.result.createObjectStore('set');};r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error);});
+const tx=(st,mode,fn)=>new Promise((ok,no)=>{const t=db.transaction(st,mode),q=fn(t.objectStore(st));t.oncomplete=()=>ok(q&&q.result);t.onerror=t.onabort=()=>no(t.error);});
+const root=()=>navigator.storage.getDirectory();
+
+function parse(name){
+  const m=name.normalize('NFC').match(/^(\d+)-(\d+)\s+(.+?)\s+(보카|가사|따라부르기)\s*\.mp4$/i);
+  if(!m)return null;
+  const song=`${+m[1]}-${m[2]}-${m[3]}`;
+  return{album:+m[1],no:+m[2],title:m[3],ver:VK[m[4]],song,id:`${song}-${VK[m[4]]}`,path:`${+m[1]}_${m[2]}_${VK[m[4]]}_${m[3].replace(/[^A-Za-z0-9]/g,'')}.mp4`};
+}
+const songsOf=a=>{const o=new Map();for(const f of files)if(f.album===a){if(!o.has(f.song))o.set(f.song,{song:f.song,no:f.no,title:f.title,v:{}});o.get(f.song).v[f.ver]=f;}return[...o.values()].sort((x,y)=>x.no-y.no||x.title.localeCompare(y.title));};
+const albums=()=>[...new Set(files.map(f=>f.album))].sort((a,b)=>a-b);
+
+function pic(song){
+  if(pics[song]){picUrl[song]??=URL.createObjectURL(pics[song]);const i=new Image();i.src=picUrl[song];i.className='pic';i.alt='';return i;}
+  const d=document.createElement('div');d.className='pic none';d.textContent='🎵';return d;
+}
+function card(song,name,sub,go){
+  const b=document.createElement('button');b.className='card';b.append(pic(song));
+  const n=document.createElement('div');n.className='name';n.textContent=name;
+  if(sub){const s=document.createElement('small');s.textContent=sub;n.append(s);}
+  b.append(n);b.onclick=go;return b;
+}
+function show(v){view=v;draw();scrollTo(0,0);}
+function draw(){
+  const m=$('#main');m.replaceChildren();$('#back').hidden=view.p==='home';
+  if(view.p==='home'){
+    $('#title').textContent='우리집 노래방';
+    if(!files.length){const e=document.createElement('div');e.className='empty';e.innerHTML='아직 담긴 노래가 없어요.<br>오른쪽 위 <b>부모</b> 버튼을 꾹 눌러 영상을 담아 주세요.';m.append(e);return;}
+    const g=document.createElement('div');g.className='grid';
+    for(const a of albums()){const s=songsOf(a);g.append(card((s.find(x=>pics[x.song])||s[0]).song,`싱어롱 ${a}`,`노래 ${s.length}곡`,()=>show({p:'album',a})));}
+    m.append(g);
+  }else if(view.p==='album'){
+    $('#title').textContent=`싱어롱 ${view.a}`;
+    const g=document.createElement('div');g.className='grid';
+    for(const s of songsOf(view.a))g.append(card(s.song,s.title,'',()=>show({p:'song',a:view.a,s:s.song})));
+    m.append(g);
+  }else{
+    const s=songsOf(view.a).find(x=>x.song===view.s);if(!s)return show({p:'home'});
+    $('#title').textContent=`싱어롱 ${view.a}`;
+    const d=document.createElement('div');d.className='pick';d.append(pic(s.song));
+    const h=document.createElement('h2');h.textContent=s.title;d.append(h);
+    const r=document.createElement('div');r.className='vers';
+    for(const k of'VLK'){const b=document.createElement('button');b.className='ver '+k;b.disabled=!s.v[k];const i=document.createElement('span');i.textContent=VI[k];b.append(i,VN[k]);b.onclick=()=>play(s.v[k]);r.append(b);}
+    d.append(r);m.append(d);
+  }
+}
+$('#back').onclick=()=>show(view.p==='song'?{p:'album',a:view.a}:{p:'home'});
+
+const v=$('#v');let cont=localStorage.cont==='1';
+const mark=()=>{$('#loop').classList.toggle('on',cont);$('#loop').setAttribute('aria-pressed',cont);$('#loop').textContent=cont?'이어서 재생 켜짐':'이어서 재생 꺼짐';};
+$('#loop').onclick=()=>{cont=!cont;localStorage.cont=cont?'1':'0';mark();};mark();
+async function play(f){
+  $('#player').classList.add('on');$('#now').textContent=`${f.title} · ${VN[f.ver]}`;cur=f;
+  try{
+    const file=await(await(await root()).getFileHandle(f.path)).getFile();
+    if(cur!==f)return;
+    if(url)URL.revokeObjectURL(url);
+    url=URL.createObjectURL(new Blob([file],{type:'video/mp4'}));v.src=url;await v.play();
+  }catch(e){if(cur===f&&e.name!=='AbortError'&&e.name!=='NotAllowedError')$('#now').textContent='영상을 열지 못했어요. 부모 설정에서 다시 담아 주세요.';}
+}
+function stop(){cur=null;v.pause();v.removeAttribute('src');v.load();if(url){URL.revokeObjectURL(url);url=null;}$('#player').classList.remove('on');}
+$('#close').onclick=stop;
+v.onended=()=>{if(!cur)return;if(!cont)return stop();const l=songsOf(cur.album).filter(s=>s.v[cur.ver]),i=l.findIndex(s=>s.song===cur.song);play(l[(i+1)%l.length].v[cur.ver]);};
+
+let ht;const hold=$('#hold');
+hold.onpointerdown=()=>{hold.classList.add('go');ht=setTimeout(()=>{hold.classList.remove('go');sheet();},1500);};
+for(const e of['pointerup','pointerleave','pointercancel'])hold.addEventListener(e,()=>{clearTimeout(ht);hold.classList.remove('go');});
+hold.oncontextmenu=e=>e.preventDefault();
+const gb=n=>n>=1e9?(n/1e9).toFixed(1)+'GB':Math.round(n/1e6)+'MB';
+async function sheet(){
+  $('#sheet').classList.add('on');
+  const e=await navigator.storage.estimate(),p=await navigator.storage.persisted?.();
+  $('#space').textContent=`담은 영상 ${gb(files.reduce((s,f)=>s+f.size,0))} · 이 앱이 쓸 수 있는 공간 약 ${gb(e.quota)}${p?' · 자동 삭제 방지 켜짐':''}`;
+  const l=$('#list');l.replaceChildren();
+  if(!files.length)l.textContent='아직 없어요.';
+  for(const a of albums()){const fs=files.filter(f=>f.album===a),r=document.createElement('div');r.className='row';const s=document.createElement('span');s.textContent=`싱어롱 ${a} · 영상 ${fs.length}개 · ${gb(fs.reduce((x,f)=>x+f.size,0))}`;const b=document.createElement('button');b.className='del';b.textContent='지우기';b.disabled=busy;
+    b.onclick=async()=>{if(busy||!confirm(`싱어롱 ${a} 영상을 이 기기에서 지울까요?\n컴퓨터에 있는 원본은 그대로예요.`))return;const d=await root();for(const f of fs){await d.removeEntry(f.path).catch(()=>{});await tx('files','readwrite',s=>s.delete(f.id));await tx('pics','readwrite',s=>s.delete(f.song));delete pics[f.song];}await load();sheet();show({p:'home'});};
+    r.append(s,b);l.append(r);}
+}
+$('#shut').onclick=()=>{$('#sheet').classList.remove('on');draw();};
+$('#add').onclick=()=>{if(!busy)$('#file').click();};
+$('#file').onchange=e=>{const l=[...e.target.files];e.target.value='';if(l.length)take(l);};
+
+function snap(file,ver){return new Promise(ok=>{
+  const x=document.createElement('video'),u=URL.createObjectURL(file);let done=false;
+  const end=b=>{if(done)return;done=true;clearTimeout(t);x.removeAttribute('src');x.load();URL.revokeObjectURL(u);ok(b);},t=setTimeout(()=>end(null),12000);
+  x.muted=true;x.playsInline=true;x.preload='auto';x.onerror=()=>end(null);
+  x.onloadeddata=()=>{x.onloadeddata=null;x.currentTime=x.duration*(ver==='V'?.75:.45);};
+  x.onseeked=()=>setTimeout(()=>{const c=document.createElement('canvas');c.width=480;c.height=270;try{c.getContext('2d').drawImage(x,0,0,480,270);c.toBlob(end,'image/jpeg',.82);}catch{end(null);}},120);
+  x.src=u;
+});}
+async function take(list){
+  busy=true;let lock;try{lock=await navigator.wakeLock?.request('screen');}catch{}
+  navigator.storage.persist?.().catch(()=>{});
+  const box=$('#prog');box.innerHTML='<p></p><progress max="1" value="0"></progress>';const msg=box.firstChild,bar=box.lastChild,bad=[];let n=0,same=0,full=false;
+  const d=await root();list.sort((a,b)=>a.name.localeCompare(b.name,'ko',{numeric:true}));
+  for(let i=0;i<list.length;i++){
+    const f=list[i],p=parse(f.name);msg.textContent=`${i+1} / ${list.length} 담는 중: ${f.name}`;bar.value=i/list.length;
+    if(!p){bad.push(f.name+' (이름 형식이 달라요)');continue;}
+    const old=files.find(x=>x.id===p.id);if(old&&old.size===f.size){same++;continue;}
+    try{
+      const h=await d.getFileHandle(p.path,{create:true}),w=await h.createWritable();
+      try{await w.write(f);await w.close();}catch(e){await w.abort?.().catch(()=>{});throw e;}
+      const saved=await h.getFile();if(saved.size!==f.size)throw new Error('크기가 달라요');
+      const meta={...p,size:f.size};await tx('files','readwrite',s=>s.put(meta));files=files.filter(x=>x.id!==p.id).concat(meta);n++;
+      if(!pics[p.song]||p.ver==='V'){const b=await snap(saved,p.ver);if(b){await tx('pics','readwrite',s=>s.put(b,p.song));pics[p.song]=b;if(picUrl[p.song]){URL.revokeObjectURL(picUrl[p.song]);delete picUrl[p.song];}}}
+    }catch(e){if(!files.some(x=>x.id===p.id))await d.removeEntry(p.path).catch(()=>{});
+      if(e.name==='QuotaExceededError'){full=true;break;}bad.push(`${f.name} (${e.message||e.name})`);}
+  }
+  bar.value=1;busy=false;lock?.release?.();
+  msg.textContent=`${n}개를 담았어요.`+(same?` 이미 있던 ${same}개는 건너뛰었어요.`:'')+(full?' 저장 공간이 부족해서 멈췄어요.':'');
+  if(bad.length){const e=document.createElement('p');e.className='err';e.textContent='못 담은 영상: '+bad.slice(0,8).join(', ')+(bad.length>8?` 외 ${bad.length-8}개`:'');box.append(e);}
+  sheet();draw();
+}
+async function load(){files=await tx('files','readonly',s=>s.getAll());const k=await tx('pics','readonly',s=>s.getAllKeys()),b=await tx('pics','readonly',s=>s.getAll());pics={};k.forEach((x,i)=>pics[x]=b[i]);}
+(async()=>{
+  if(!navigator.storage?.getDirectory){$('#main').innerHTML='<div class="empty">이 주소에서는 영상을 저장할 수 없어요.<br>https 주소로 열어 주세요.</div>';return;}
+  db=await open();await load();draw();
+  if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+})();
