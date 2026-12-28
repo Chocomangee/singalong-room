@@ -1,6 +1,7 @@
 'use strict';
 const $=s=>document.querySelector(s);
-const VN={V:'보카',L:'가사',K:'따라부르기'},VI={V:'🔤',L:'📖',K:'🎤'},VK={'보카':'V','가사':'L','따라부르기':'K'};
+const VN={V:'보카',L:'가사',K:'따라부르기',S:'스토리',M:'송',C:'클립'},VI={V:'🔤',L:'📖',K:'🎤',S:'📚',M:'🎵',C:'📺'},VK={'보카':'V','가사':'L','따라부르기':'K','스토리':'S','송':'M','클립':'C'};
+const an=a=>a>100?`SP ${a-100}`:`싱어롱 ${a}`;
 let db,files=[],pics={},view={p:'home'},cur=null,url=null,busy=false,all=false;
 const picUrl={};
 
@@ -10,7 +11,11 @@ const root=()=>navigator.storage.getDirectory();
 
 function parse(name){
   const m=name.normalize('NFC').match(/^(\d+)-(\d+)\s+(.+?)\s+(보카|가사|따라부르기)\s*\.mp4$/i);
-  if(!m)return null;
+  if(!m){
+    const q=name.normalize('NFC').match(/^SP(\d+)-(\d+)\s+(.+?)\s+(스토리|송|클립)\s*\.mp4$/i);if(!q)return null;
+    const song=`SP${+q[1]}-${q[2]}-${q[3]}`,k=VK[q[4]];
+    return{album:100+ +q[1],no:+q[2],title:q[3],ver:k,song,id:`${song}-${k}`,path:`SP${+q[1]}_${q[2]}_${k}_${q[3].replace(/[^A-Za-z0-9]/g,'')}.mp4`};
+  }
   const song=`${+m[1]}-${m[2]}-${m[3]}`;
   return{album:+m[1],no:+m[2],title:m[3],ver:VK[m[4]],song,id:`${song}-${VK[m[4]]}`,path:`${+m[1]}_${m[2]}_${VK[m[4]]}_${m[3].replace(/[^A-Za-z0-9]/g,'')}.mp4`};
 }
@@ -33,9 +38,24 @@ function draw(){
   if(view.p==='home'){
     $('#title').textContent='우리집 노래방';
     if(!files.length){const e=document.createElement('div');e.className='empty';e.innerHTML='아직 담긴 노래가 없어요.<br>오른쪽 위 <b>부모</b> 버튼을 꾹 눌러 영상을 담아 주세요.';m.append(e);return;}
-    const g=document.createElement('div');g.className='grid';
-    for(const a of albums()){const s=songsOf(a);g.append(card((s.find(x=>pics[x.song])||s[0]).song,`싱어롱 ${a}`,`노래 ${s.length}곡`,()=>show({p:'album',a})));}
+    const both=files.some(f=>f.album<100)&&files.some(f=>f.album>100);
+    for(const sp of[false,true]){const l=albums().filter(a=>a>100===sp);if(!l.length)continue;
+      if(both){const h=document.createElement('h2');h.className='sec';h.textContent=sp?'스트레이트 플레이':'싱어롱';m.append(h);}
+      const g=document.createElement('div');g.className='grid';
+      for(const a of l){const s=songsOf(a);g.append(card((s.find(x=>pics[x.song])||s[0]).song,an(a),sp?`영상 ${s.length}개`:`노래 ${s.length}곡`,()=>show({p:sp?'sp':'album',a})));}
+      m.append(g);}
+  }else if(view.p==='sp'){
+    $('#title').textContent=an(view.a);const ss=songsOf(view.a);if(!ss.length)return show({p:'home'});
+    const g=document.createElement('div');g.className='kinds';
+    for(const k of'SMC'){const l=ss.filter(s=>s.v[k]),b=document.createElement('button');b.className='kind '+k;b.disabled=!l.length;
+      if(l.length)b.append(pic((l.find(s=>pics[s.song])||l[0]).song));else{const d=document.createElement('div');d.className='pic none';d.textContent=VI[k];b.append(d);}
+      const t=document.createElement('div');t.className='kn';t.textContent=`${VI[k]} ${VN[k]}`;const c=document.createElement('small');c.textContent=l.length?`${l.length}개`:'아직 없어요';t.append(c);b.append(t);b.onclick=()=>show({p:'kind',a:view.a,k});g.append(b);}
     m.append(g);
+  }else if(view.p==='kind'){
+    const k=view.k,ss=songsOf(view.a).filter(s=>s.v[k]);if(!ss.length)return show({p:'home'});
+    $('#title').textContent=`${an(view.a)} · ${VN[k]}`;
+    const r=document.createElement('div');r.className='alls one';const b=document.createElement('button');b.className='ver '+k;const i=document.createElement('span');i.textContent=VI[k];const t=document.createElement('div');t.textContent=VN[k]+' 전부';const c=document.createElement('small');c.textContent=`${ss.length}개 이어 보기`;t.append(c);b.append(i,t);b.onclick=()=>{all=true;play(ss[0].v[k]);};r.append(b);m.append(r);
+    const g=document.createElement('div');g.className='grid';for(const s of ss)g.append(card(s.song,s.title,'',()=>{all=false;play(s.v[k]);}));m.append(g);
   }else if(view.p==='album'){
     $('#title').textContent=`싱어롱 ${view.a}`;
     const ss=songsOf(view.a),r=document.createElement('div');r.className='alls';
@@ -54,13 +74,13 @@ function draw(){
     d.append(r);m.append(d);
   }
 }
-$('#back').onclick=()=>show(view.p==='song'?{p:'album',a:view.a}:{p:'home'});
+$('#back').onclick=()=>show(view.p==='song'?{p:'album',a:view.a}:view.p==='kind'?{p:'sp',a:view.a}:{p:'home'});
 
 const v=$('#v');let cont=localStorage.cont==='1';
 const mark=()=>{$('#loop').classList.toggle('on',cont);$('#loop').setAttribute('aria-pressed',cont);$('#loop').textContent=all?(cont?'끝나면 처음부터':'끝까지 한 번'):(cont?'이어서 재생 켜짐':'이어서 재생 꺼짐');$('#next').hidden=!all&&!cont;};
 $('#loop').onclick=()=>{cont=!cont;localStorage.cont=cont?'1':'0';mark();};mark();
 async function play(f){
-  $('#player').classList.add('on');mark();wake();const l=songsOf(f.album).filter(s=>s.v[f.ver]),n=l.findIndex(s=>s.song===f.song)+1;$('#now').textContent=`${f.title} · ${VN[f.ver]}${all?` · ${n}/${l.length}`:''}`;$('#next').hidden=!all&&!cont;cur=f;
+  $('#close').textContent=f.album>100?'← 뒤로':'← 노래 고르기';$('#next').textContent=f.album>100?'다음 영상 →':'다음 노래 →';$('#player').classList.add('on');mark();wake();const l=songsOf(f.album).filter(s=>s.v[f.ver]),n=l.findIndex(s=>s.song===f.song)+1;$('#now').textContent=`${f.title} · ${VN[f.ver]}${all?` · ${n}/${l.length}`:''}`;$('#next').hidden=!all&&!cont;cur=f;
   try{
     const file=await(await(await root()).getFileHandle(f.path)).getFile();
     if(cur!==f)return;
@@ -111,8 +131,8 @@ async function sheet(){
   $('#space').textContent=`담은 영상 ${gb(files.reduce((s,f)=>s+f.size,0))} · 이 앱이 쓸 수 있는 공간 약 ${gb(e.quota)}${p?' · 자동 삭제 방지 켜짐':''}`;
   const l=$('#list');l.replaceChildren();
   if(!files.length)l.textContent='아직 없어요.';
-  for(const a of albums()){const fs=files.filter(f=>f.album===a),r=document.createElement('div');r.className='row';const s=document.createElement('span');s.textContent=`싱어롱 ${a} · 영상 ${fs.length}개 · ${gb(fs.reduce((x,f)=>x+f.size,0))}`;const b=document.createElement('button');b.className='del';b.textContent='지우기';b.disabled=busy;
-    b.onclick=async()=>{if(busy||!confirm(`싱어롱 ${a} 영상을 이 기기에서 지울까요?\n컴퓨터에 있는 원본은 그대로예요.`))return;const d=await root();for(const f of fs){await d.removeEntry(f.path).catch(()=>{});await tx('files','readwrite',s=>s.delete(f.id));await tx('pics','readwrite',s=>s.delete(f.song));delete pics[f.song];}await load();sheet();show({p:'home'});};
+  for(const a of albums()){const fs=files.filter(f=>f.album===a),r=document.createElement('div');r.className='row';const s=document.createElement('span');s.textContent=`${an(a)} · 영상 ${fs.length}개 · ${gb(fs.reduce((x,f)=>x+f.size,0))}`;const b=document.createElement('button');b.className='del';b.textContent='지우기';b.disabled=busy;
+    b.onclick=async()=>{if(busy||!confirm(`${an(a)} 영상을 이 기기에서 지울까요?\n컴퓨터에 있는 원본은 그대로예요.`))return;const d=await root();for(const f of fs){await d.removeEntry(f.path).catch(()=>{});await tx('files','readwrite',s=>s.delete(f.id));await tx('pics','readwrite',s=>s.delete(f.song));delete pics[f.song];}await load();sheet();show({p:'home'});};
     r.append(s,b);l.append(r);}
 }
 $('#shut').onclick=()=>{$('#sheet').classList.remove('on');draw();};
@@ -152,7 +172,7 @@ async function fill(){
       try{const i=await createImageBitmap(pics[k]);if(shot(i).flat)delete pics[k];i.close();}catch{delete pics[k];}}
     const d=await root();
     for(const a of albums())for(const s of songsOf(a)){
-      for(const k of'VLK'){
+      for(const k of'VLKSMC'){
         while(cur||document.hidden)await nap(1500);
         if(busy)return;const f=s.v[k];if(pics[s.song]||!f||tried.has(f.id))continue;tried.add(f.id);
         try{const b=await snap(await(await d.getFileHandle(f.path)).getFile(),k);if(b&&files.some(x=>x.id===f.id))await keep(s.song,b);}catch{}
