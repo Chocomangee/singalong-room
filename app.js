@@ -87,8 +87,21 @@ function step(auto){
 }
 v.onended=()=>step(true);$('#next').onclick=()=>step(false);
 
+let qa=0,qb=0,typed='',qt;
+const drawQ=()=>{$('#q').textContent=`${qa} × ${qb} = ${typed||'?'}`;};
+function ask(){clearTimeout(qt);const r=()=>3+Math.floor(Math.random()*7),a=qa,b=qb;do{qa=r();qb=r();}while(qa===a&&qb===b||qa*qb<12);typed='';$('#q').classList.remove('no');drawQ();$('#gate').classList.add('on');}
+const shutGate=()=>{clearTimeout(qt);$('#gate').classList.remove('on');};
+function key(k){
+  if($('#q').classList.contains('no'))return;
+  if(k==='지움')typed=typed.slice(0,-1);
+  else if(k==='확인'){if(!typed)return;if(+typed===qa*qb){shutGate();sheet();return;}$('#q').classList.add('no');$('#q').textContent='다시 해 보세요';qt=setTimeout(ask,1200);return;}
+  else if(typed.length<2)typed+=k;
+  drawQ();
+}
+for(const k of['1','2','3','4','5','6','7','8','9','지움','0','확인']){const b=document.createElement('button');b.textContent=k;if(k==='확인')b.className='ok';b.onclick=()=>key(k);$('#keys').append(b);}
+$('#gout').onclick=shutGate;
 let ht;const hold=$('#hold');
-hold.onpointerdown=()=>{hold.classList.add('go');ht=setTimeout(()=>{hold.classList.remove('go');sheet();},1500);};
+hold.onpointerdown=()=>{hold.classList.add('go');ht=setTimeout(()=>{hold.classList.remove('go');ask();},1500);};
 for(const e of['pointerup','pointerleave','pointercancel'])hold.addEventListener(e,()=>{clearTimeout(ht);hold.classList.remove('go');});
 hold.oncontextmenu=e=>e.preventDefault();
 const gb=n=>n>=1e9?(n/1e9).toFixed(1)+'GB':Math.round(n/1e6)+'MB';
